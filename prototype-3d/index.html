@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#171916">
+  <title>河道追逐 3D · 并排接应</title>
+  <link rel="stylesheet" href="style.css">
+  <meta id="chase-mix" content="../assets/chase-mix.mp3">
+</head>
+<body>
+  <main class="game" aria-label="河道追逐 3D">
+    <canvas id="world" aria-label="河道、哈雷、越野车和拖吊卡车"></canvas>
+    <div class="shade" aria-hidden="true"></div>
+    <header class="top">
+      <p class="location"><strong>CONCRETE RUN</strong><span>排洪渠 · 3D 样片</span></p>
+      <div class="controls">
+        <button type="button" id="sound" aria-pressed="true">声音开</button>
+        <button type="button" id="reset" disabled>重来</button>
+      </div>
+    </header>
+    <div class="status" id="status" hidden>
+      <p id="phase" role="status"></p>
+      <p id="instruction"></p>
+      <div class="gap" id="gap"><span>纵向距离</span><strong id="gap-number">0.0 M</strong></div>
+    </div>
+    <div class="speed" id="speed" hidden><strong id="speed-number">00</strong><span>KM/H</span></div>
+    <div class="touch" id="touch" hidden>
+      <div><button aria-label="向左" data-action="left">◀</button><button aria-label="向右" data-action="right">▶</button></div>
+      <div><button data-action="brake">减速</button><button data-action="throttle">加速</button><button id="grab" data-action="grab">接人</button></div>
+    </div>
+    <div class="cover" id="cover">
+      <section>
+        <p id="eyebrow">圣费尔南多谷 · 并排接应</p>
+        <h1 id="title">河道追逐 3D</h1>
+        <p class="brief" id="brief">骑哈雷追上约翰，和他并排，把他接到车上。</p>
+        <button type="button" class="primary" id="play" disabled>正在加载模型</button>
+      </section>
+    </div>
+    <footer id="keys"><kbd>A</kbd><kbd>D</kbd> 转向 <kbd>W</kbd> 加速 <kbd>S</kbd> 减速 <kbd>空格</kbd> 接人 <kbd>R</kbd> 重来</footer>
+  </main>
+  <script type="module" src="src/main.mjs"></script>
+</body>
+</html>

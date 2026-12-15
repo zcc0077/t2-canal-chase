@@ -33,6 +33,7 @@ const TRUCK_HALF_LENGTH = 3.9;
 const TRUCK_WHEELBASE = 5.05;
 export const TRUCK_AXLES = [2.85, -.91, -2.20];
 export const TRUCK_HALF_TRACK = 1.04;
+const CINEMATIC_AXLES = [2.75, -1, -2.20];
 const TRUCK_YAW_LIMIT = Math.PI*24/180;
 const TRUCK_STEER_LIMIT = Math.PI*28/180;
 const BIKE_FALL_TIME = .69;
@@ -55,8 +56,9 @@ function fuelRoute() {
   ].map(([z, x]) => ({ x, z, taken: false }));
 }
 
-export function createPursuit({skipIntro=false}={}) {
+export function createPursuit({skipIntro=false, cinematic=false}={}) {
   return {
+    cinematic,
     phase: skipIntro ? 'john' : 'intro',
     phaseTime: 0,
     phaseProgress: 0,
@@ -104,6 +106,7 @@ export function createPursuit({skipIntro=false}={}) {
     passStartX: 0,
     passStartGap: 0,
     rescueStartGap: 0,
+    grabAt: null,
     hitFlash: 0,
     pickupFlash: 0,
     message: '',
@@ -157,8 +160,8 @@ function remember(state, checkpoint) {
 }
 
 export function restartCheckpoint(state) {
-  const { checkpoint, checkpointData } = state;
-  Object.assign(state, createPursuit({skipIntro:true}));
+  const { checkpoint, checkpointData, cinematic } = state;
+  Object.assign(state, createPursuit({skipIntro:true,cinematic}));
   if (checkpoint === 'john') return state;
   Object.assign(state, checkpointData, { checkpoint, checkpointData, phase: checkpoint });
   if (state.looseBike) state.looseBike = {...state.looseBike};
@@ -393,6 +396,7 @@ function runPass(state, input, dt) {
     state.truckGap = mix(state.passStartGap, 10.8, smooth(progress));
     moveTruckSideways(state,state.truckX,4.4,dt);
     state.johnGap = damp(state.johnGap, -5.6, 2.5, dt);
+    if (state.cinematic) state.johnX = damp(state.johnX,state.passSide*2.3,6,dt);
     if (progress >= 1) {
       state.johnX = state.passSide * 2.3;
       state.rescueStartGap = state.johnGap;
@@ -402,10 +406,15 @@ function runPass(state, input, dt) {
     return;
   }
 
+  if (state.cinematic && state.phaseTime>19) {
+    fail(state,'错过了超车空档');
+    return;
+  }
   const cycle = Math.floor(state.phaseTime / PASS_CYCLE);
   const progress = state.phaseTime / PASS_CYCLE - cycle;
   const lane = truckBridgeLane(state);
-  const side = lane?.weight>.5 ? -lane.side : cycle % 2 === 0 ? -1 : 1;
+  const firstSide = state.cinematic ? 1 : -1;
+  const side = lane?.weight>.5 ? -lane.side : cycle % 2 === 0 ? firstSide : -firstSide;
   const open = progress >= PASS_OPENS && progress <= PASS_CLOSES;
   state.phaseProgress = progress;
   state.window = { side, open, progress, opens: PASS_OPENS, closes: PASS_CLOSES };
@@ -439,12 +448,22 @@ function runPass(state, input, dt) {
 }
 
 function runRescue(state, input, dt) {
-  const progress = clamp(state.phaseTime / RESCUE_TIME, 0, 1);
-  state.phaseProgress = progress;
+  const alongsideTime=state.cinematic ? .85 : RESCUE_TIME;
+  const closing=clamp(state.phaseTime/alongsideTime,0,1);
+  if (state.cinematic && closing>=1 && state.grabAt===null && (input.fire || input.firePressed)) {
+    state.grabAt=state.phaseTime;
+    state.events.push('grab');
+  }
+  if (state.cinematic && state.phaseTime>8 && state.grabAt===null) {
+    fail(state,'错过了接应时机');
+    return;
+  }
+  const progress=state.cinematic ? clamp((state.phaseTime-(state.grabAt ?? state.phaseTime))/1.34,0,1) : closing;
+  state.phaseProgress=progress;
   moveBike(state, input, dt, 23.4, .28);
   const alongside = state.johnX+state.passSide*1.05;
-  state.playerX = damp(state.playerX, alongside, mix(3.8, 13.2, smooth(progress)), dt);
-  state.johnGap = mix(state.rescueStartGap, 0, smooth(progress));
+  state.playerX = damp(state.playerX, alongside, mix(3.8, 13.2, smooth(closing)), dt);
+  state.johnGap = mix(state.rescueStartGap, 0, smooth(closing));
   state.truckGap = damp(state.truckGap, 15.3, 1.5, dt);
   moveTruckSideways(state,state.truckX,4.4,dt);
   if (progress >= 1) {
@@ -471,8 +490,8 @@ function updateLooseBike(state, dt) {
   const bike = state.looseBike;
   const truckZ = state.distance-state.truckGap;
   const heading = state.truckYaw*TRUCK_YAW_LIMIT;
-  const across = bike.wheelSide*TRUCK_HALF_TRACK;
-  const axle = TRUCK_AXLES[bike.axles];
+  const across = bike.wheelSide*(state.cinematic ? 1.03 : TRUCK_HALF_TRACK);
+  const axle = (state.cinematic ? CINEMATIC_AXLES : TRUCK_AXLES)[bike.axles];
   const wheelX = state.truckX+Math.sin(heading)*axle+Math.cos(heading)*across;
   const wheelZ = truckZ+Math.cos(heading)*axle-Math.sin(heading)*across;
 
@@ -481,7 +500,7 @@ function updateLooseBike(state, dt) {
     bike.roll = Math.PI*.48*fall;
     const slide = smooth((bike.age-.08)/bike.slideTime);
     bike.x = mix(bike.startX,wheelX,slide);
-    const deceleration = bike.age < .52 ? 9 : 24;
+    const deceleration = state.cinematic ? (bike.age < .38 ? 4.5 : 20.4) : (bike.age < .52 ? 9 : 24);
     bike.speed = Math.max(0,bike.speed-deceleration*dt);
     bike.z += bike.speed*dt;
     if (bike.age-dt < BIKE_FALL_TIME && bike.age >= BIKE_FALL_TIME) state.events.push('bikeDrop');
@@ -496,7 +515,10 @@ function updateLooseBike(state, dt) {
   } else {
     bike.z += bike.speed*dt;
     bike.speed = Math.max(0,bike.speed-16*dt);
-    if (wheelZ >= bike.z-.27) bike.axles += 1;
+    if (wheelZ >= bike.z-.27) {
+      bike.axles += 1;
+      if (state.cinematic) state.events.push('tandem');
+    }
   }
 }
 

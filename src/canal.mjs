@@ -1,5 +1,6 @@
 export const BANK_HEIGHT = 5.8;
 export const JUNCTION_Z = 1086;
+export const LOW_OVERPASS_Z = JUNCTION_Z + 88;
 export const GATE_Z = JUNCTION_Z - 48;
 export const GATE_CONTACT_Z = GATE_Z - 2.5;
 export const BRIDGE_DEPTH = 7.3;

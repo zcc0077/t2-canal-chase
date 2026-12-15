@@ -5,9 +5,14 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test tools/*.test.mjs"
+    "test": "node --test tools/*.test.mjs",
+    "build:3d": "node prototype-3d/build.mjs",
+    "build:chase-3d": "node prototype-3d/build.mjs --full"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }
