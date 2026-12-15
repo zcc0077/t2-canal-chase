@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPursuit, restartCheckpoint, stepPursuit } from '../src/pursuit.mjs';
+import { createPursuit, restartCheckpoint, stepPursuit, TRUCK_AXLES, TRUCK_HALF_TRACK } from '../src/pursuit.mjs';
 import { BRIDGE_DEPTH, dividerRiderX, dividerSpan, firstBridgeFrom, GATE_Z, JUNCTION_Z } from '../src/canal.mjs';
 
 const DT = 1 / 120;
@@ -332,5 +332,53 @@ test('both rescue lanes can restart the final chapter and still win after taking
       fire: true,
     }), 16);
     assert.equal(state.hp, 0);
+  }
+});
+
+test('the riderless dirt bike falls, slides into the truck wheels and is crushed once', () => {
+  for (const side of [-1, 1]) {
+    const state = createPursuit({skipIntro:true});
+    playUntil(state, 'escape', next => next.phase === 'john' ? followBarrels(next) : ({
+      boostPressed: Boolean(next.window?.open && next.window.side === side),
+    }), 64);
+    const bike = state.looseBike;
+    assert.equal(bike.age, 0);
+    assert.equal(bike.roll, 0);
+    assert.equal(bike.x, state.johnX);
+    assert.equal(bike.z, state.distance-state.johnGap);
+    assert.equal(bike.speed, state.speed);
+    assert(Math.abs(bike.x-state.playerX)>.8);
+
+    const soundEvents = [];
+    let slideTime, rearCleared = false;
+    for (let tick=0; tick<3/DT; tick++) {
+      stepPursuit(state, {boostPressed:tick===2, fire:true}, DT);
+      if (state.events.includes('bikeDrop')) {
+        assert(bike.roll>1.45);
+        assert.equal(bike.axles, 0);
+        slideTime = bike.age;
+        soundEvents.push('drop');
+      }
+      if (state.events.includes('bikeCrush')) {
+        assert(bike.age-slideTime>.32);
+        assert.equal(bike.axles, 1);
+        const yaw = state.truckYaw*Math.PI*24/180;
+        const track = bike.wheelSide*TRUCK_HALF_TRACK;
+        const wheelX = state.truckX+Math.sin(yaw)*TRUCK_AXLES[0]+Math.cos(yaw)*track;
+        const wheelZ = state.distance-state.truckGap+Math.cos(yaw)*TRUCK_AXLES[0]-Math.sin(yaw)*track;
+        assert(Math.abs(bike.x-wheelX)<.7);
+        assert(Math.abs(bike.z-wheelZ)<.65);
+        soundEvents.push('crush');
+      }
+      rearCleared ||= bike.axles===TRUCK_AXLES.length;
+    }
+    assert.deepEqual(soundEvents, ['drop','crush']);
+    assert(rearCleared);
+    assert.equal(state.looseBike, null);
+
+    restartCheckpoint(state);
+    assert.equal(state.looseBike.age, 0);
+    assert.equal(state.looseBike.axles, 0);
+    assert.notEqual(state.looseBike, bike);
   }
 });

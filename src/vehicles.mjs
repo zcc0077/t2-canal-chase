@@ -86,41 +86,166 @@ function exhaust(ctx, x, y, width, endX, endY) {
   ellipse(ctx, endX, endY + 2, width * .43, width * .17, '#19202a');
 }
 
-function dirtBikeFrame(ctx, detail, angle) {
-  // White high mudguard, slim knobby tire and the red/blue plastics of the reference bike.
-  const rim = ramp(ctx, -14, -24, 15, -24, [[0, '#38434a'], [.28, '#9fa7a2'], [.71, '#647478'], [1, '#28323a']]);
-  const hub = angle * 7;
+function dirtBikeWheel(ctx, project, z, radius, halfTread, yaw, detail) {
+  const [x,y] = project(0,radius,z);
+  const side = Math.sin(yaw);
+  const tread = halfTread*Math.cos(yaw);
+  const sideWidth = radius*Math.abs(side);
+  const center = x-sideWidth*.13;
+  const width = tread+sideWidth;
+  ellipse(ctx,center,y,width,radius,ramp(ctx,center-width,y-4,center+width,y+11,
+    [[0,'#171b1d'],[.27,'#47494a'],[.54,'#2b2c2b'],[.86,'#181d20'],[1,'#121719']]));
   if (detail) {
-    ellipse(ctx, hub, -24, 9, 20, rim);
-    for (let spoke = 0; spoke < 8; spoke++) {
-      const arc = spoke * TAU/8;
-      line(ctx, [hub,-23, hub + Math.sin(arc)*8.2, -23 + Math.cos(arc)*17], '#a9aba282', .58);
+    const patch = x-side*radius*.55;
+    for (let offset=-.77; offset<.82; offset+=.20) {
+      const row = y+offset*radius;
+      const shoulder = tread*Math.sqrt(1-offset*offset);
+      line(ctx,[patch-shoulder,row-1,patch-shoulder*.48,row-1.1,patch-shoulder*.18,row+1.35], '#101518',2.05);
+      line(ctx,[patch+shoulder*.11,row+1.4,patch+shoulder*.52,row-1,patch+shoulder,row-.7], '#121718',1.8);
+      line(ctx,[patch-shoulder*.75,row+.6,patch-shoulder*.42,row+.5], '#777063',.8);
     }
   }
-  rearTire(ctx, -7.5, -51, 15, 51, true, detail);
-  paint(ctx, [-22,-62,-13,-76,14,-76,23,-58,18,-43,-17,-44], '#1e2b33');
-  paint(ctx, [-13,-56,-17,-24,-9,-14,-5,-38,4,-52], rim);
-  paint(ctx, [13,-55,16,-25,10,-16,5,-39,-4,-52], '#6b7c80');
-  exhaust(ctx, 18, -57, 8.1, 15, -39);
+  if (Math.abs(side) < .055) return;
 
-  const white = ramp(ctx,-24,-72,24,-39, [[0,'#dcdaca'],[.27,'#fff1d0'],[.65,'#b4b9a7'],[1,'#687b83']]);
-  const red = ramp(ctx,-22,-84,22,-50, [[0,'#642528'],[.25,'#ce4f3b'],[.62,'#e56846'],[1,'#79232c']]);
-  paint(ctx, [-14,-83,-10,-92,9,-92,15,-82,10,-68,-12,-68], red);
-  paint(ctx,[-29,-60,-20,-68,-12,-72,13,-72,23,-67,28,-59,26,-49,17,-45,-18,-45,-26,-48],red);
-  paint(ctx,[-27,-58,-22,-64,-16,-64,-14,-57,-18,-49,-26,-49],'#d44939');
-  paint(ctx,[27,-58,22,-64,16,-64,14,-57,18,-49,26,-49],'#d2513c');
-  paint(ctx,[-25,-59,-19,-61,-16,-56,-20,-55],'#3e76a2');
-  paint(ctx,[25,-59,19,-61,16,-56,20,-55],'#3c6f9a');
-  paint(ctx,[-11,-70,11,-70,15,-62,14,-54,10,-48,-9,-48,-14,-53,-14,-63],white);
-  paint(ctx, [-15,-59,-11,-50,13,-50,17,-56,13,-48,-10,-46], '#a9aa94');
+  const rimRadius = radius-4.6;
+  const rimX = x+Math.sign(side)*tread*.24;
+  const rimWidth = rimRadius*Math.abs(side);
+  ellipse(ctx,rimX,y,rimWidth,rimRadius,'#aaa99e');
+  ellipse(ctx,rimX,y,rimWidth*.84,rimRadius-1.55,'#262b2e');
   if (detail) {
-    line(ctx, [-15,-70,-9,-71,9,-71,14,-67], '#f7edce', 1.15);
-    line(ctx, [-14,-78,-9,-83,8,-83,12,-78], '#f07a55', 1.2);
-    line(ctx, [-14,-54,-11,-49,9,-49,13,-55], '#faf0d2', .98);
-    line(ctx, [-26,-62,-20,-60,-16,-60], '#eca26e', .8);
-    line(ctx, [19,-55,24,-59], '#748e9a', .9);
-    line(ctx, [-12,-44,-12,-30,-10,-24], '#d1d3bc', .82);
+    for (let spoke=0; spoke<12; spoke++) {
+      const angle = spoke*TAU/12;
+      const root = angle+(spoke%2 ? .68 : -.68);
+      line(ctx,[rimX+Math.sin(root)*rimWidth*.23,y+Math.cos(root)*4,
+        rimX+Math.sin(angle)*rimWidth*.88,y+Math.cos(angle)*(rimRadius-1.7)], '#ccc7ad',.72);
+    }
   }
+  ellipse(ctx,rimX,y,Math.max(1.2,rimWidth*.27),5,'#7e817b');
+  ellipse(ctx,rimX,y-.3,Math.max(.75,rimWidth*.115),1.8,'#d8d7c4');
+}
+
+function rolledDirtBikeWheel(ctx, project, z, radius, tread, nearSide, detail) {
+  const point = (x,size,angle) => project(x,radius+size*Math.cos(angle),z+size*Math.sin(angle));
+  const ring = (x,size) => Array.from({length:20},(_,index)=>point(x,size,index*TAU/20));
+  const near = tread*nearSide;
+  const farRing = ring(-near,radius);
+  const nearRing = ring(near,radius);
+  paint(ctx,farRing.flat(),'#202426');
+  for (let i=0; i<nearRing.length; i++) {
+    const next = (i+1)%nearRing.length;
+    paint(ctx,[...farRing[i],...farRing[next],...nearRing[next],...nearRing[i]],i%2 ? '#2d302f' : '#383a38');
+  }
+  paint(ctx,nearRing.flat(),'#25282a');
+  paint(ctx,ring(near,radius-4.6).flat(),'#a5a798');
+  paint(ctx,ring(near,radius-6.3).flat(),'#303635');
+  if (detail) {
+    const hub = project(near,radius,z);
+    for (let spoke=0; spoke<12; spoke++) {
+      line(ctx,[...hub,...point(near,radius-6.6,spoke*TAU/12)],'#b9b7a8',.84);
+    }
+  }
+  paint(ctx,ring(near,4.7).flat(),'#7c837c');
+}
+
+function dirtBikeFrame(ctx, detail, angle, roll=0) {
+  const yaw = angle*1.08;
+  const side = Math.sin(yaw);
+  const axial = Math.cos(yaw);
+  const lean = Math.sin(roll);
+  const rise = Math.cos(roll);
+  // The tread and, as it falls, the outer handlebar set the bike's clearance above the road.
+  const floor = Math.max(9.3*Math.abs(lean),34*Math.abs(lean)-82*rise);
+  const project = (x,y,z) => {
+    const across = x*rise+y*lean;
+    return [across*axial+z*side,-(y*rise-x*lean+floor)-(z*axial-across*side)*.24];
+  };
+  const wheels = (z,radius,tread) => {
+    if (roll) rolledDirtBikeWheel(ctx,project,z,radius,tread,Math.sign(side-.24*lean) || 1,detail);
+    else dirtBikeWheel(ctx,project,z,radius,tread,yaw,detail);
+  };
+  const panels = (vertices,color) => paint(ctx,vertices.flatMap(vertex=>project(...vertex)),color);
+  const tubes = (vertices,color,width) => line(ctx,vertices.flatMap(vertex=>project(...vertex)),color,width);
+  const farSide = side < 0 ? 1 : -1;
+  const nearSide = -farSide;
+  const steel = ramp(ctx,-12,-62,46,-29,[[0,'#555c5b'],[.45,'#acb1a6'],[.65,'#838980'],[1,'#44494a']]);
+  const plastic = ramp(ctx,-18,-81,23,-55,[[0,'#f5efe2'],[.62,'#d9d6c8'],[1,'#8f938b']]);
+  const red = ramp(ctx,-12,-84,35,-57,[[0,'#e76647'],[.37,'#c24231'],[.77,'#963025'],[1,'#652320']]);
+
+  wheels(65,28,6.6);
+  for (const fork of [farSide,nearSide]) {
+    tubes([[fork*8,73,47],[fork*8,57,54],[fork*8,28,65]],'#32393c',5.2);
+    tubes([[fork*8,72,48],[fork*8,54,55],[fork*8,29,65]],steel,3.35);
+    if (detail) tubes([[fork*8-.8,69,49],[fork*8-.8,44,59],[fork*8-.8,32,64]],'#d5d4c4',.9);
+  }
+  panels([[-8.5,57,53],[8.5,57,53],[10.5,58,66],[8.5,52,86],[4.6,51,89],
+    [-4.6,51,89],[-8.5,52,86],[-10.5,58,66]], '#a9ada0');
+  panels([[-8.5,58,53],[8.5,58,53],[10.5,60,66],[8.5,54,86],[4.6,53,89],
+    [-4.6,53,89],[-8.5,54,86],[-10.5,60,66]],plastic);
+
+  tubes([[farSide*8,24,0],[farSide*9,32,31],[farSide*9,49,39]], '#383c3a',5);
+  panels([[-11,39,18],[11,39,18],[13,36,34],[10,24,43],[7,20,29],
+    [-7,20,29],[-10,24,42],[-13,35,32]],'#4c514a');
+  // Keep the cylinder and crankcase visible below the seat, including in a straight rear view.
+  panels([[-12,43,22],[11,43,22],[14,36,26],[13,26,28],[8,22,28],
+    [-8,22,28],[-14,27,27],[-15,34,25]],steel);
+  panels([[nearSide*10,50,29],[nearSide*11,47,40],[nearSide*13,31,43],
+    [nearSide*14,25,34],[nearSide*14,26,22],[nearSide*12,34,23]],steel);
+  const [caseX,caseY] = project(nearSide*13,30,29);
+  ellipse(ctx,caseX,caseY,5.8,5.4,'#777f77');
+  ellipse(ctx,caseX-.55,caseY-.45,4.4,4.0,'#a9ab98');
+  if (detail) {
+    for (let height=36; height<=47; height+=2.3) {
+      tubes([[nearSide*11.5,height,26],[nearSide*11.5,height,39]],'#c2bfa8',1.05);
+      tubes([[-11,height-2,21],[11,height-2,21]],'#c3c3ae',.7);
+    }
+  }
+  wheels(0,25.2,9.3);
+  tubes([[nearSide*10,25,0],[nearSide*12,30,24],[nearSide*10,36,34]],'#3c4747',5.4);
+  tubes([[nearSide*10,26.6,0],[nearSide*12,30.8,24],[nearSide*10,36,34]],'#949b90',2.45);
+  tubes([[nearSide*7,31,39],[nearSide*8,44,45],[nearSide*8,72,45]],'#a94432',3.4);
+  tubes([[nearSide*9,33,24],[nearSide*10,53,16],[nearSide*10,65,10]],'#8b8e80',3.05);
+  tubes([[nearSide*9,36,28],[nearSide*18,36,27]],'#313a3c',3.65);
+  if (detail) {
+    tubes([[nearSide*12,27,21],[nearSide*12,25,2]],'#4b3e30',1.05);
+    tubes([[nearSide*9,36.7,29],[nearSide*17,36.7,28]],'#949793',.7);
+  }
+  // The XR's silencer sits under the right fender, with a single small offset outlet.
+  tubes([[12,51,30],[14,53,8],[14,52,-10]],'#2d3030',6.7);
+  tubes([[12,52,28],[14,54,8],[14,53,-10]],'#94978e',4.8);
+  if (detail) tubes([[13,54,15],[14,55,5],[14,54,-8]],'#ded9bd',1.2);
+  const [outletX,outletY] = project(14,53,-11);
+  ellipse(ctx,outletX,outletY,3.15,2.5,'#858780');
+  ellipse(ctx,outletX-.25,outletY+.25,1.85,1.45,'#262928');
+
+  for (const panel of [farSide,nearSide]) {
+    panels([[panel*11,62,7],[panel*16,64,28],[panel*17,56,32],[panel*15,43,23],
+      [panel*10,46,7],[panel*10,57,2]],'#b7b8a8');
+    panels([[panel*10,63,9],[panel*16,65,28],[panel*16,57,29],[panel*14,48,23],
+      [panel*11,51,10]],plastic);
+    panels([[panel*8,69,12],[panel*17,72,31],[panel*16,70,43],[panel*13,62,45],
+      [panel*17,53,31],[panel*17,55,18],[panel*13,54,4],[panel*11,63,5]],red);
+    panels([[panel*11,63,4],[panel*13,54,4],[panel*17,55,18],[panel*16,60,18]],'#ab3b28');
+    if (detail) tubes([[panel*14,62,10],[panel*16.5,67,26],[panel*17,69,33],[panel*15,66,39]],'#f49a66',.9);
+  }
+  panels([[-12,69,16],[-13,74,34],[-9,72,45],[9,72,45],[13,74,34],[12,69,16]],red);
+  panels([[-10,65,4],[-10,68,24],[-7,70,33],[7,70,33],[10,68,25],[10,65,4],
+    [6,63,-5],[-6,63,-5]],'#2c3843');
+  if (detail) tubes([[-7,65,0],[-8,67,9],[-8,69,23]],'#606e76',.83);
+  panels([[-11,63,9],[11,63,9],[15.5,59,-7],[13,55,-13],[-13,55,-13],[-15.5,59,-7]],red);
+
+  // The white high rear mudguard sits above open space and overhangs the knobby wheel.
+  panels([[-10,61,7],[10,61,7],[13.5,57,-10],[10.5,52,-24],[5.5,50,-27],
+    [-5.5,50,-27],[-10.5,52,-24],[-13.5,57,-10]],'#777f75');
+  panels([[-10,64,8],[10,64,8],[13.5,60,-10],[10.5,54,-24],[5.5,52,-27],
+    [-5.5,52,-27],[-10.5,54,-24],[-13.5,60,-10]],plastic);
+  if (detail) tubes([[-8.7,54,-23],[-4.5,52.6,-26],[4.5,52.6,-26],[8.7,54,-23]],'#faf0db',1.1);
+
+  tubes([[-7,73,45],[7,73,45]],'#495150',3.3);
+  tubes([[-33,79,52],[-24,79,51],[-12,74,48],[12,74,48],[24,79,51],[33,79,52]],'#b5b7a9',2.8);
+  tubes([[-33,79,52],[-25,79,51]],'#292d2c',4.2);
+  tubes([[25,79,51],[33,79,52]],'#292d2c',4.2);
+  if (detail) tubes([[-12,75,48],[-6,68,45],[-7,61,43]],'#303636',1.05);
+  return [project(-29,79,51.5),project(29,79,51.5)];
 }
 
 function cruiserFrame(ctx, detail) {
@@ -295,26 +420,41 @@ function drawHair(ctx, cruiser, detail) {
   line(ctx, [-7,cruiser ? -125 : -121,0,cruiser ? -123 : -118,7,cruiser ? -124 : -121], '#d4a48092',.9);
 }
 
-function rider(ctx, cruiser, detail, width, freeSide = 0) {
+function rider(ctx, cruiser, detail, width, freeSide = 0, grips) {
   ctx.save();
-  ctx.scale(width, cruiser ? width : width * 1.04);
+  const height = cruiser ? width : width*1.04;
+  ctx.scale(width,height);
   const upper = cruiser ? -129 : -121;
   const sleeve = cruiser ? '#24313c' : '#505c49';
   const highlight = cruiser ? '#67747b' : '#899071';
   const low = cruiser ? '#121a23' : '#343e34';
   const cloth = ramp(ctx, -36, -119, 24, -77, [[0, highlight], [.32, sleeve], [.71, low], [1, '#17222b']]);
-  const left = freeSide === -1 ? [-30, upper + 12, -28, -101, -26, -90]
+  const left = grips || freeSide === -1 ? [-30, upper + 12, -28, -101, -26, -90]
     : [-37, upper + 12, -45, upper + 28, -43, -94, -34, -95, -30, -99, -26, -90];
-  const right = freeSide === 1 ? [29, -106, 31, upper + 12]
+  const right = grips || freeSide === 1 ? [29, -106, 31, upper + 12]
     : [32, -99, 37, -95, 46, -98, 45, -109, 34, upper + 11];
+  if (grips) {
+    for (const [index,grip] of grips.entries()) {
+      const side = index === 0 ? -1 : 1;
+      const x = grip[0]/width;
+      const y = grip[1]/height;
+      const elbowX = side*37+(x-side*40)*.64;
+      const elbowY = y+9+(upper+8-y)*.24;
+      const arm = [side*24,upper+7,elbowX,elbowY,x,y];
+      line(ctx,arm,'#2f3c34',12.5);
+      line(ctx,arm,sleeve,9.8);
+      if (detail) line(ctx,[elbowX-1.5,elbowY-2.3,x,y-2.3],'#828964',1.1);
+      ellipse(ctx,x,y,4.75,3.5,index === 0 ? '#a78063' : '#ad896d');
+    }
+  }
   paint(ctx, [-13, upper, -23, upper + 4, ...left, -24, -73, -11, -68, 18, -68, 28, -76,
     28, -94, ...right, 22, upper + 4, 12, upper], cloth);
-  if (freeSide !== -1) {
+  if (!grips && freeSide !== -1) {
     paint(ctx, [-22, upper + 3, -31, upper + 9, -37, upper + 19, -28, -98, -26, -93, -21, upper + 16],
       cruiser ? '#61707855' : '#a2ab6762');
     paint(ctx, [-41, -101, -46, -98, -48, -93, -45, -90, -38, -92, -35, -95], '#9e7b61');
   }
-  if (freeSide !== 1) {
+  if (!grips && freeSide !== 1) {
     paint(ctx, [17, upper + 4, 30, upper + 9, 40, -100, 31, -100, 24, -94, 21, -108], '#111c2ba0');
     paint(ctx, [39, -100, 45, -99, 48, -95, 46, -91, 39, -92, 36, -94], '#ab8664');
   }
@@ -323,7 +463,7 @@ function rider(ctx, cruiser, detail, width, freeSide = 0) {
   if (!cruiser) {
     paint(ctx, [-29,-112,-21,-115,-16,-107,-20,-101,-28,-100,-34,-104], '#717b5469');
     paint(ctx, [-11,-112,1,-114,6,-108,1,-101,-10,-102,-14,-107], '#84926850');
-    paint(ctx, [19,-113,27,-111,28,-104,37,-100,31,-96,21,-100,16,-105], '#6d765667');
+    if (!grips) paint(ctx, [19,-113,27,-111,28,-104,37,-100,31,-96,21,-100,16,-105], '#6d765667');
     paint(ctx, [-22,-97,-17,-99,-11,-93,-13,-85,-23,-87], '#23352865');
     paint(ctx, [10,-93,22,-98,24,-88,18,-85,13,-87], '#89926545');
     paint(ctx, [-26,-80,-18,-76,-4,-74,16,-77,27,-82,27,-73,12,-68,-10,-69,-19,-67,-28,-73], '#313c34');
@@ -416,7 +556,7 @@ export function drawBike(ctx, x, y, width, options = {}) {
   ctx.scale(scale, scale);
   if (options.shadow !== false) shadow(ctx, 52, cruiser ? 11 : 8);
   ctx.rotate(bank * .15);
-  ctx.transform(1, 0, .07 * angle, 1, 0, 0);
+  if (cruiser) ctx.transform(1, 0, .07 * angle, 1, 0, 0);
   if (cruiser && options.front) {
     frontCruiser(ctx, detail, options);
     ctx.restore();
@@ -429,14 +569,8 @@ export function drawBike(ctx, x, y, width, options = {}) {
     drawLegs(ctx, cruiser, detail);
     ctx.restore();
   }
-  if (!cruiser) dirtBikeFrame(ctx, detail, angle);
-  const handleX = cruiser ? 48 : 34;
-  if (!cruiser) {
-    line(ctx, [0,-82,0,-89], '#475459',3.7);
-    line(ctx, [-10,-89,-10,-79,6,-73], '#242b32',1.6);
-  }
-  line(ctx, [-handleX,-95,-handleX+7,-96,-16,-90,18,-90,handleX-7,-96,handleX,-95],
-    cruiser ? '#8a9ba5' : '#7c8987', cruiser ? 4.4 : 3.2);
+  const grips = cruiser ? null : dirtBikeFrame(ctx, detail, angle, options.roll);
+  if (cruiser) line(ctx, [-48,-95,-41,-96,-16,-90,18,-90,41,-96,48,-95], '#8a9ba5', 4.4);
   if (cruiser && detail) {
     line(ctx, [-35, -96, -42, -111], '#9ba8ad', 2.45);
     ellipse(ctx, -44, -111, 5.4, 2.6, '#9aabaa');
@@ -444,7 +578,7 @@ export function drawBike(ctx, x, y, width, options = {}) {
   const aim = cruiser && !options.empty ? options.aim : undefined;
   if (aim) shooter(ctx, aim, options.action, clamp(options.muzzle ?? 0, 0, 1), detail);
   if (!options.empty) rider(ctx, cruiser, detail, cruiser ? 1 : .75,
-    aim ? (aim === 'side' ? -1 : 1) : 0);
+    aim ? (aim === 'side' ? -1 : 1) : 0,grips);
   if (!options.empty && options.passenger && cruiser) {
     ctx.save();
     ctx.translate(-3, -4);

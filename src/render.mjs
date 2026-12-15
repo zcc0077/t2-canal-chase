@@ -3,7 +3,7 @@ import {
   bridgeOnRoute, dividerRiderX, dividerSpan, firstBridgeFrom, hasCenterPillar, nextBridgeAfter,
 } from './canal.mjs';
 import { drawJunctionFlight } from './jump-view.mjs';
-import { INTRO_DURATION, TRUCK_EXPLOSION_TIME } from './pursuit.mjs';
+import { INTRO_DURATION, TRUCK_AXLES, TRUCK_EXPLOSION_TIME, TRUCK_HALF_TRACK } from './pursuit.mjs';
 import { drawTruckEntry } from './truck-entry.mjs';
 import { drawSteeredRearTruck, preloadTruckWheels } from './truck-wheels.mjs';
 import { drawBike as paintBike, drawTruck as paintTruck, t800Muzzle } from './vehicles.mjs';
@@ -12,6 +12,7 @@ const TAU = Math.PI * 2;
 const ENTRY_DUST_TIME = .32;
 const TERRAIN_NEAR = 1.6;
 const ACTOR_NEAR = 5.7;
+const DIRT_BIKE_SCALE = 2.30;
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const ease = n => {
@@ -72,9 +73,9 @@ function glow(ctx, x, y, radius, color) {
 function sprite(key, painter, options) {
   if (!vehicleArt.has(key)) {
     const image=document.createElement('canvas');
-    image.width=180;
+    image.width=options.kind==='john' && options.empty ? 260 : 180;
     image.height=218;
-    painter(image.getContext('2d'),90,192,100,{...options,shadow:false});
+    painter(image.getContext('2d'),image.width/2,192,100,{...options,shadow:false});
     vehicleArt.set(key,image);
   }
   return vehicleArt.get(key);
@@ -91,7 +92,8 @@ function drawBike(ctx,x,y,width,options={}) {
   if (width<1.4) return;
   const {kind,passenger,empty,muzzle,aim,action}=options;
   const johnRiding=kind==='john' && !empty;
-  const angle=johnRiding ? 0 : Math.round((options.angle || 0)*5)/5;
+  const yawSteps=johnRiding ? 10 : 5;
+  const angle=Math.round((options.angle || 0)*yawSteps)/yawSteps;
   const key=['bike',kind,angle,Boolean(passenger),Boolean(empty),Boolean(muzzle),aim,action].join('/');
   const view=sprite(key,paintBike,{kind,angle,passenger,empty,muzzle,aim,action});
   if (options.shadow!==false) groundShadow(ctx,x,y,width);
@@ -99,6 +101,63 @@ function drawBike(ctx,x,y,width,options={}) {
   ctx.translate(x,y);
   ctx.rotate((options.bank || 0)*(johnRiding ? .112 : .15));
   ctx.drawImage(view,-width*.90,-width*1.92,width*1.80,width*2.18);
+  ctx.restore();
+}
+
+function drawLooseBike(ctx, project, bike, viewAngle) {
+  const sinceHit=bike.hitAt===null ? Infinity : bike.age-bike.hitAt;
+  const shove=bike.axles===TRUCK_AXLES.length ? ease((sinceHit-.20)/.30) : 0;
+  const [x,y,scale]=project(bike.x+bike.wheelSide*.76*shove,bike.z);
+  const width=scale*DIRT_BIKE_SCALE;
+  const kick=sinceHit<.31 ? Math.sin(Math.PI*sinceHit/.31)*(1-sinceHit*.9) : 0;
+  const roll=Math.min(Math.PI/2,bike.roll-.38*kick+.14*shove);
+  const rollStep=Math.round(roll*bike.fallSide*9)/9;
+  const angle=Math.round((viewAngle+bike.fallSide*ease(bike.age/.62)*.70)*10)/10;
+  const view=sprite('loose dirt bike '+angle+'/'+rollStep,paintBike,{kind:'john',empty:true,angle,roll:rollStep});
+  const slide=ease((bike.roll-.42)/.8);
+
+  ctx.save();
+  ctx.globalAlpha=.42*slide;
+  line(ctx,'#26342e',Math.max(1,scale*.10),[
+    project(bike.x-bike.fallSide*.42,bike.z-1.62),
+    project(bike.x-bike.fallSide*.12,bike.z-.62),[x,y],
+  ]);
+  ctx.restore();
+  groundShadow(ctx,x+bike.fallSide*width*Math.sin(roll)*.36,y,width);
+  ctx.save();
+  ctx.translate(x,y-kick*scale*.31);
+  ctx.scale(1,bike.hitAt===null ? 1 : .75);
+  ctx.drawImage(view,-width*1.30,-width*1.92,width*2.60,width*2.18);
+  ctx.restore();
+}
+
+function bikeImpact(ctx, project, bike) {
+  const age=bike.age-bike.hitAt;
+  if (age>=.57) return;
+  ctx.save();
+  for (let i=0; i<13; i++) {
+    const speed=(4+noise(i+71)*7)*(i<7 ? 1 : .65);
+    const across=bike.wheelSide*speed*age*(1-age*.8);
+    const down=(noise(i+40)-.7)*4.2*age;
+    const height=Math.max(.025,(2.3+noise(i+22)*6.4)*age-9.8*age*age);
+    const x=bike.hitX+across, z=bike.hitZ+down;
+    const q=project(x,z,height);
+    ctx.globalAlpha=(1-age/.57)*(i<7 ? .94 : .31);
+    if (i<3) {
+      const size=clamp(q[2]*(i===1 ? .12 : .078),1.4,5.4);
+      const skew=Math.cos(age*22+i*2);
+      polygon(ctx,i===1 ? '#e3dbca' : '#b34b36',[
+        [q[0]-size,q[1]+size*.27],[q[0]+size*skew,q[1]-size*.51],
+        [q[0]+size,q[1]+size*.32],[q[0]-size*.12,q[1]+size*.76],
+      ]);
+    } else if (i<7) {
+      line(ctx,i%3 ? '#ffe1a5' : '#ec8552',clamp(q[2]*.052,1,2.8),[
+        project(x-across*.20,z-down*.16,Math.max(.02,height-.13)),q,
+      ]);
+    } else {
+      glow(ctx,q[0],q[1],q[2]*(.12+age*.64),'#c6b498');
+    }
+  }
   ctx.restore();
 }
 
@@ -122,11 +181,11 @@ function rearTruckContact(ctx,degrees,scaleX,scaleY,anchorY) {
   const alongX=pixelsPerMetre*Math.sin(yaw);
   const alongY=-pixelsPerMetre*pitch*Math.cos(yaw);
   const axle=offset=>[192+alongX*offset,295+alongY*offset];
-  const [frontX,frontY]=axle(2.85);
-  const [middleX,middleY]=axle(-.91);
-  const [rearX,rearY]=axle(-2.20);
-  const trackX=1.04*pixelsPerMetre*Math.cos(yaw);
-  const trackY=1.04*pitch*alongX;
+  const [front,middle,rear]=TRUCK_AXLES.map(axle);
+  const [frontX,frontY]=front;
+  const [rearX,rearY]=rear;
+  const trackX=TRUCK_HALF_TRACK*pixelsPerMetre*Math.cos(yaw);
+  const trackY=TRUCK_HALF_TRACK*pitch*alongX;
   const lengthX=rearX-frontX, lengthY=rearY-frontY;
   ctx.save();
   ctx.scale(scaleX,scaleY);
@@ -137,7 +196,7 @@ function rearTruckContact(ctx,degrees,scaleX,scaleY,anchorY) {
     [rearX+lengthX*.14+trackX*1.02,rearY+lengthY*.14+trackY*1.02],
     [rearX+lengthX*.14-trackX*1.02,rearY+lengthY*.14-trackY*1.02],
   ]);
-  for (const [axleX,axleY] of [[frontX,frontY],[middleX,middleY],[rearX,rearY]]) {
+  for (const [axleX,axleY] of [front,middle,rear]) {
     for (const side of [-1,1]) {
       const x=axleX+trackX*side, y=axleY+trackY*side;
       ctx.fillStyle='#22332d32';
@@ -619,7 +678,6 @@ export function createRenderer(canvas) {
   let w=0, h=0, ratio=1;
   let cameraX=0, back=34, cameraHeight=11.2, skyLine=0;
   let burst=null;
-  let abandoned=null;
   let landing=null;
   let previousPhase='';
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -670,17 +728,20 @@ export function createRenderer(canvas) {
     const riderHeight = BANK_HEIGHT*blend;
     const passingControl = transferring ? 1-blend : 0;
     const johnCamera = state.phase==='john' ? 1 : passingControl;
-    const escapeCamera = state.phase==='escape' || state.phase==='blast' ? 1 : 0;
+    const bike=state.looseBike;
+    const bikeView=bike ? 1-ease((bike.age-1.28)/.55) : 0;
+    const escapeCamera = state.phase==='escape' || state.phase==='blast' ? 1-bikeView*.77 : 0;
     const rearChase=Math.max(johnCamera,escapeCamera);
     const portrait=w/h<1;
     // The offset keeps the small dirt bike visible beside the truck's larger silhouette.
     const shoulder=(portrait ? 5.8 : 5)*johnCamera+(portrait ? 6.9 : 6.5)*escapeCamera;
     const truckOffset=clamp((state.truckX-state.playerX)*1.4,0,2.5)*rearChase;
-    const shoulderX=rideX*.77+mix(-1.38,-2.15,blend)+shoulder+truckOffset;
+    const bikeShoulder=bike ? bike.wheelSide*1.8*bikeView : 0;
+    const shoulderX=rideX*.77+mix(-1.38,-2.15,blend)+shoulder+truckOffset+bikeShoulder;
     const cameraTarget = Math.min(shoulderX,mix(18,6.4,rearChase));
     const targetBack = clamp(state.truckGap+18.2,25.6,40.5)+(state.boost ? 2.15 : 0);
     const viewRise=mix(portrait ? .255 : .245,portrait ? .34 : .35,johnCamera)+escapeCamera*.04;
-    const targetHeight = targetBack*viewRise+riderHeight*.94;
+    const targetHeight = targetBack*(viewRise+bikeView*.038)+riderHeight*.94;
     const focal = Math.min(h*1.015,w*mix(1.44,1.22,blend));
     const alpha = 1-Math.exp(-(motion.matches ? 9 : 4.7)*dt);
     cameraX = mix(cameraX, idle ? 0.5 : cameraTarget,alpha);
@@ -715,17 +776,14 @@ export function createRenderer(canvas) {
       return [vanishingX + (x-cameraX+bend(z))*scale*lateralScale+joltX,
         horizon+(cameraHeight-elevation)*scale+joltY,scale];
     }
+    const dirtBikeAngle=(x,z,lean=0)=>Math.atan2(cameraX-x,depth(z))/1.08+lean*.23;
 
     if (state.distance < 1 || state.phase==='john') {
       burst=null;
-      abandoned=null;
       landing=null;
     }
     if (state.phase==='blast' && previousPhase!=='blast') {
       burst={x:state.truckX,z:state.distance-state.truckGap};
-    }
-    if (state.phase==='escape' && previousPhase==='rescue') {
-      abandoned={x:state.johnX,z:state.distance,t:state.time};
     }
     if (state.phase==='pass' && previousPhase==='flight') {
       landing={x:state.playerX,z:state.distance,t:state.time};
@@ -776,10 +834,13 @@ export function createRenderer(canvas) {
     if (state.phase!=='won' && explosionAge<.06) {
       enqueue(truckZ,()=>{
         wheelTrail(ctx,project,state.truckX,truckZ,time,.8);
-        drawTruck(ctx,truck[0],truck[1],truckWidth,{
+        const impactAge=bike?.hitAt!=null ? bike.age-bike.hitAt : Infinity;
+        const bounce=impactAge<.28 ? Math.sin(Math.PI*impactAge/.28)*(1-impactAge*2.2)*truck[2]*.11 : 0;
+        drawTruck(ctx,truck[0],truck[1]-bounce,truckWidth,{
           front:false,angle:truckYaw,steer:state.truckSteer,damage:1-state.hp,
           flash:state.hitFlash,brake:state.phase==='pass',
         });
+        if (impactAge<.57) bikeImpact(ctx,project,bike);
         if (state.hp<.5) {
           for(let i=0;i<5;i++) {
             const t=(time*.94+i/5)%1;
@@ -821,33 +882,32 @@ export function createRenderer(canvas) {
       enqueue(state.distance,()=>{
         const q=project(state.playerX,state.distance,0);
         wheelTrail(ctx,project,state.playerX,state.distance,time,.8);
-        drawBike(ctx,q[0],q[1],q[2]*2.27,{kind:'john',angle:-.32,bank:state.lean});
+        drawBike(ctx,q[0],q[1],q[2]*DIRT_BIKE_SCALE,{
+          kind:'john',angle:dirtBikeAngle(state.playerX,state.distance,state.lean),bank:state.lean,
+        });
       });
     } else if (state.rider==='t800' && !state.rescued) {
       const z=state.distance-state.johnGap;
       enqueue(z,()=>{
         const q=project(state.johnX,z,0);
-        drawBike(ctx,q[0],q[1],q[2]*2.18,{kind:'john',angle:-.31,
+        drawBike(ctx,q[0],q[1],q[2]*DIRT_BIKE_SCALE,{kind:'john',angle:dirtBikeAngle(state.johnX,z),
           bank:state.phase==='rescue' ? state.phaseProgress*.62 : 0});
       });
     }
-    if (abandoned && state.time-abandoned.t<1.8) {
-      const t=state.time-abandoned.t;
-      const z=abandoned.z+10*t-2.4*t*t;
-      enqueue(z,()=>{
-        const q=project(abandoned.x+(abandoned.x<0?-1:1)*t*1.45,z,.02);
-        drawBike(ctx,q[0],q[1],q[2]*1.43,{kind:'john',empty:true,bank:clamp(t*2,-1,1),angle:.77});
-      });
+    if (bike) {
+      const drawDepth=bike.axles>0 && bike.axles<TRUCK_AXLES.length ? truckZ+.01 : bike.z;
+      enqueue(drawDepth,()=>drawLooseBike(ctx,project,bike,dirtBikeAngle(bike.x,bike.z)));
     }
     if (!transferring) {
-      const width=p[2]*(state.rider==='john' ? 2.27 : 2.30);
+      const width=p[2]*(state.rider==='john' ? DIRT_BIKE_SCALE : 2.30);
       const pose=state.phase==='ledge' ? sidePose : rearPose;
       if (state.phase==='ledge' && pose.aim) sideMuzzle=muzzlePoint(p,width,state.lean,pose);
       if (pose.aim==='rear') rearMuzzle=muzzlePoint(p,width,state.lean,pose);
       enqueue(state.distance,()=>{
         if (riderHeight<.1) wheelTrail(ctx,project,rideX,state.distance,time,state.boost ? 1.5 : .81);
         drawBike(ctx,p[0],p[1],width,{
-          kind:state.rider, angle:state.rider==='john' ? -.32 : 0, bank:state.lean, passenger:state.rescued,
+          kind:state.rider, angle:state.rider==='john' ? dirtBikeAngle(rideX,activeZ,state.lean) : 0,
+          bank:state.lean, passenger:state.rescued,
           ...pose,
         });
       });

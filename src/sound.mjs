@@ -315,6 +315,15 @@ export function createSound() {
         noise(now, 0.16, 1550, 0.12, 'bandpass');
         tone(now, 0.20, 125, 93, 0.09, 'triangle');
         break;
+      case 'bikeDrop':
+        noise(now, 0.33, 1820, 0.10, 'bandpass');
+        tone(now, 0.09, 193, 78, 0.093, 'triangle');
+        break;
+      case 'bikeCrush':
+        noise(now, 0.23, 2450, 0.19, 'bandpass');
+        tone(now, 0.17, 123, 54, 0.16, 'triangle');
+        noise(now + .13, 0.18, 1410, 0.12, 'bandpass');
+        break;
       case 'gate':
         noise(now, 0.14, 2750, 0.17, 'bandpass');
         tone(now, 0.16, 690, 560, 0.078, 'triangle');
